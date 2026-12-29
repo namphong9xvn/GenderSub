@@ -190,6 +190,16 @@ def main():
             q.put(("srt", new)); q.put(("log", f"Đã sửa {n} dòng, xem tệp _log.txt. Đang dùng {new}"))
         run_thread(job)
 
+    def translate():
+        if not have_srt(): return
+        path, name = srt.get(), model.get()
+        write("Đang dịch Trung → Việt bằng AI…")
+        def job():
+            from translate import translate_srt
+            new, miss = translate_srt(path, read_srt(path), name, lambda v: q.put(("bar", v)))
+            q.put(("srt", new)); q.put(("log", f"Đã dịch, còn {miss} câu chưa dịch được. Đang dùng {new}"))
+        run_thread(job)
+
     def clean():
         if not have_srt(): return
         try:
@@ -222,7 +232,7 @@ def main():
     tools = ui.card(root); tools.grid(row=2, column=0, sticky="ew", padx=20, pady=6)
     label(tools, "Xử lý phụ đề", 13, "bold").pack(side="left", padx=16, pady=12)
     ctk.CTkEntry(tools, textvariable=model, width=130, font=ui.font(), corner_radius=9, border_width=1).pack(side="left")
-    for text, cmd in (("Sửa chữ Trung (AI)", fix), ("Dọn câu trùng", clean)):
+    for text, cmd in (("Sửa chữ Trung (AI)", fix), ("Dọn câu trùng", clean), ("Dịch sang Việt", translate)):
         b = ui.button(tools, text, cmd, width=140); b.pack(side="left", padx=(10, 0)); busy.append(b)
 
     act = ctk.CTkFrame(root, fg_color="transparent"); act.grid(row=3, column=0, sticky="ew", padx=20, pady=6)
@@ -250,7 +260,7 @@ def main():
 def selftest():
     # GitHub Actions goi de chac chan file exe nap du thu vien
     try:
-        import torch, cv2, customtkinter, imageio_ffmpeg, PIL.ImageTk, review, clean, fix_zh, ui
+        import torch, cv2, customtkinter, imageio_ffmpeg, PIL.ImageTk, review, clean, fix_zh, translate, ui
         from transformers import AutoFeatureExtractor, Wav2Vec2ForSequenceClassification, Wav2Vec2FeatureExtractor
         assert os.path.isfile(imageio_ffmpeg.get_ffmpeg_exe())
         root = customtkinter.CTk(); ui.init_fonts(root); root.destroy()
