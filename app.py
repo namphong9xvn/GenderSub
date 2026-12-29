@@ -85,12 +85,16 @@ def save_results(cues, rows, stem):
     out = []
     for k, (c, r) in enumerate(zip(cues, rows), 1):
         text = list(c["lines"]) or [""]
-        text[0] = f"{r[2]}: {text[0]}"
+        if r[2]: text[0] = f"{r[2]}: {text[0]}"
         out.append(f"{k}\n{c['time']}\n" + "\n".join(text))
     with open(stem + "_kiemtra.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["STT", "Thời gian", "Nhãn", "Tin cậy", "Cần kiểm tra", "Nội dung"])
         w.writerows(rows)
+    for lab, name in (("A", "nam"), ("B", "nu")):  # sub rieng cho tung giong
+        part = [c for c, r in zip(cues, rows) if r[2] == lab]
+        with open(f"{stem}_{name}.srt", "w", encoding="utf-8-sig") as f:
+            f.write("".join(f"{i}\n{c['time']}\n" + "\n".join(c["lines"]) + "\n\n" for i, c in enumerate(part, 1)))
     with open(stem + "_AB.srt", "w", encoding="utf-8-sig") as f:
         f.write("\n\n".join(out) + "\n")
 
@@ -119,6 +123,13 @@ def process(media, srt, outdir, threshold, log, progress, clf=None):
         rows.append([k, c["time"], label, f"{conf:.0%}", "; ".join(notes), " / ".join(c["lines"])])
         progress(k*100/len(cues))
     stem = os.path.join(outdir, os.path.splitext(os.path.basename(srt))[0])
+    old = stem + "_kiemtra.csv"
+    if os.path.isfile(old):  # giu lai nhan da gan tay
+        with open(old, encoding="utf-8-sig", newline="") as f:
+            prev = list(csv.reader(f))[1:]
+        if len(prev) == len(rows):
+            for r, o in zip(rows, prev):
+                if o[4] == "đã duyệt" and o[1] == r[1]: r[2], r[4] = o[2], o[4]
     save_results(cues, rows, stem)
     log(f"Xong! {len(cues)} câu, {review} câu nên kiểm tra lại.\n{stem}_AB.srt\n{stem}_kiemtra.csv")
     return clf
@@ -212,20 +223,20 @@ def main():
     def start():
         if not (os.path.isfile(media.get()) and os.path.isfile(srt.get()) and os.path.isdir(outdir.get())):
             return messagebox.showwarning("Thiếu thông tin", "Hãy chọn đủ video/âm thanh, tệp SRT và thư mục lưu.")
-        old = stem() + "_kiemtra.csv"
-        if os.path.isfile(old) and "đã duyệt".encode() in open(old, "rb").read():
-            if not messagebox.askyesno("Ghi đè?", "Phân tích lại sẽ mất các nhãn bạn đã sửa. Tiếp tục?"): return
         args = (media.get(), srt.get(), outdir.get(), thr.get()/100)
         def job():
             state["clf"] = process(*args, lambda m: q.put(("log", m)), lambda v: q.put(("bar", v)), state["clf"])
         run_thread(job)
 
     def open_review():
-        if not (os.path.isfile(media.get()) and os.path.isfile(srt.get()) and os.path.isfile(stem() + "_kiemtra.csv")):
-            return messagebox.showwarning("Chưa có kết quả", "Chọn đúng video, SRT, thư mục lưu và phân tích trước.")
+        if not (os.path.isfile(media.get()) and os.path.isfile(srt.get()) and os.path.isdir(outdir.get())):
+            return messagebox.showwarning("Thiếu thông tin", "Hãy chọn đủ video, tệp SRT và thư mục lưu.")
         try:
             from review import Review
-            Review(root, media.get(), read_srt(srt.get()), stem(), save_results)
+            cues = read_srt(srt.get())
+            src = srt.get().replace("_vi.srt", ".srt")  # ban goc tieng Trung de doi chieu
+            orig = read_srt(src) if src != srt.get() and os.path.isfile(src) else None
+            Review(root, media.get(), cues, stem(), save_results, srt.get(), orig if orig and len(orig) == len(cues) else None)
         except Exception as e:
             messagebox.showerror("Lỗi", str(e))
 
@@ -237,7 +248,7 @@ def main():
 
     act = ctk.CTkFrame(root, fg_color="transparent"); act.grid(row=3, column=0, sticky="ew", padx=20, pady=6)
     go = ui.button(act, "Bắt đầu phân tích", start, primary=True, width=190, height=40); go.pack(side="left"); busy.append(go)
-    ui.button(act, "Xem lại kết quả", open_review, width=150, height=40).pack(side="left", padx=10)
+    ui.button(act, "Xem và sửa", open_review, width=150, height=40).pack(side="left", padx=10)
     spin = ctk.CTkOptionMenu(act, values=["70%", "80%", "90%"], width=80, font=ui.font(), command=lambda v: thr.set(int(v[:-1])))
     spin.set("80%"); spin.pack(side="right")
     label(act, "Cần kiểm tra khi tin cậy dưới").pack(side="right", padx=8)

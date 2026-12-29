@@ -1,4 +1,4 @@
-import os, re, csv, time, tempfile, subprocess
+import os, csv, time, shutil, tempfile, subprocess
 import tkinter as tk
 from tkinter import ttk, messagebox
 import cv2, imageio_ffmpeg, ui
@@ -8,11 +8,15 @@ try: import winsound
 except ImportError: winsound = None
 
 class Review(ctk.CTkToplevel):
-    def __init__(self, master, media, cues, stem, save_results):
+    def __init__(self, master, media, cues, stem, save_results, srt, orig=None):
         super().__init__(master, fg_color=ui.BG)
         self.after(250, self.lift)
-        with open(stem + "_kiemtra.csv", encoding="utf-8-sig", newline="") as f:
-            self.rows = list(csv.reader(f))[1:]
+        if os.path.isfile(stem + "_kiemtra.csv"):
+            with open(stem + "_kiemtra.csv", encoding="utf-8-sig", newline="") as f:
+                self.rows = list(csv.reader(f))[1:]
+        else:  # chua phan tich: gan A/B hoan toan thu cong
+            self.rows = [[str(k), c["time"], "", "", "chưa gán", " / ".join(c["lines"])] for k, c in enumerate(cues, 1)]
+        self.srt, self.orig, self.shown = srt, orig, None
         if len(self.rows) != len(cues):
             self.destroy()
             raise ValueError("Kết quả không khớp file SRT, hãy phân tích lại.")
@@ -25,8 +29,12 @@ class Review(ctk.CTkToplevel):
 
         left = ui.card(self); left.grid(row=0, column=0, sticky="nsew", padx=6, pady=6)
         bar = ctk.CTkFrame(left, fg_color="transparent"); bar.pack(side="bottom", fill="x", padx=8, pady=8)
-        self.sub = ctk.CTkLabel(left, text="", wraplength=560, font=ui.font(17, "bold"))
-        self.sub.pack(side="bottom", fill="x", pady=6)
+        self.src = ctk.CTkLabel(left, text="", wraplength=560, font=ui.font(13), text_color="gray")
+        self.edit = ctk.CTkTextbox(left, height=72, font=ui.font(16), wrap="word", undo=True)
+        ui.button(left, "Lưu lời (Ctrl+Enter)", self.commit).pack(side="bottom", pady=(0, 4))
+        self.edit.pack(side="bottom", fill="x", padx=10, pady=4)
+        self.src.pack(side="bottom", fill="x")
+        self.edit.bind("<Control-Return>", lambda e: (self.commit(), self.tree.focus_set(), "break")[2])
         self.screen = tk.Label(left, bg="black", fg="white")
         self.screen.pack(fill="both", expand=True)
         for text, cmd in (("◀ Trước", lambda: self.move(-1)), ("▶ Phát", self.play),
@@ -44,7 +52,7 @@ class Review(ctk.CTkToplevel):
         style.configure("Treeview.Heading", font=(ui.FAMILY, 10, "bold"), relief="flat")
         style.map("Treeview", background=[("selected", ui.BLUE)], foreground=[("selected", "white")])
         cols = ("STT", "Nhãn", "Tin cậy", "Nội dung")
-        self.tree = ttk.Treeview(right, columns=cols, show="headings", selectmode="browse")
+        self.tree = ttk.Treeview(right, columns=cols, show="headings", selectmode="extended")
         for c, w in zip(cols, (45, 45, 60, 250)):
             self.tree.heading(c, text=c); self.tree.column(c, width=w, stretch=c == "Nội dung")
         self.tree.tag_configure("check", background="#fff1b8", foreground="black")
@@ -54,7 +62,7 @@ class Review(ctk.CTkToplevel):
 
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.play())
         for key, fn in (("<space>", self.play), ("a", lambda: self.mark("A")), ("b", lambda: self.mark("B"))):
-            self.bind(key, lambda e, f=fn: (f(), "break")[1])
+            self.bind(key, lambda e, f=fn: None if isinstance(e.widget, tk.Text) else (f(), "break")[1])
             self.tree.bind(key, lambda e, f=fn: (f(), "break")[1])
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.fill()
@@ -90,18 +98,37 @@ class Review(ctk.CTkToplevel):
             if 0 <= n < len(items): self.select(items[n]); return True
         return False
 
-    def mark(self, label):
-        i = self.current()
-        if i is None: return
-        old = self.rows[i][2], self.rows[i][4]
-        self.rows[i][2], self.rows[i][4] = label, "đã duyệt"
+    def persist(self):
         try:
-            self.save_results(self.cues, self.rows, self.stem)  # tu dong luu
+            if os.path.isfile(self.srt) and not os.path.isfile(self.srt + ".bak"):
+                shutil.copy(self.srt, self.srt + ".bak")
+            with open(self.srt, "w", encoding="utf-8-sig") as f:
+                f.write("".join(f"{i}\n{c['time']}\n" + "\n".join(c["lines"]) + "\n\n" for i, c in enumerate(self.cues, 1)))
+            self.save_results(self.cues, self.rows, self.stem)
+            return True
         except OSError as e:
-            self.rows[i][2], self.rows[i][4] = old
-            return messagebox.showerror("Không lưu được", f"Hãy đóng file CSV/SRT đang mở rồi thử lại.\n{e}", parent=self)
-        self.tree.item(str(i), values=self.values(i), tags=())
-        self.move(1)
+            messagebox.showerror("Không lưu được", f"Hãy đóng file CSV/SRT đang mở rồi thử lại.\n{e}", parent=self)
+            return False
+
+    def commit(self):
+        i = self.shown
+        if i is None: return
+        lines = [l.strip() for l in self.edit.get("1.0", "end").split("\n") if l.strip()]
+        if not lines or lines == [l.strip() for l in self.cues[i]["lines"] if l.strip()]: return
+        self.cues[i]["lines"], self.rows[i][5] = lines, " / ".join(lines)
+        if self.persist() and self.tree.exists(str(i)):
+            self.tree.item(str(i), values=self.values(i))
+
+    def mark(self, label):
+        picked = self.tree.selection()
+        if not picked: return
+        self.commit()
+        for iid in picked:
+            self.rows[int(iid)][2], self.rows[int(iid)][4] = label, "đã duyệt"
+        if not self.persist(): return
+        for iid in picked:
+            self.tree.item(iid, values=self.values(int(iid)), tags=())
+        if len(picked) == 1: self.move(1)
 
     def stop(self):
         if self.job: self.after_cancel(self.job); self.job = None
@@ -112,7 +139,12 @@ class Review(ctk.CTkToplevel):
         i = self.current()
         if i is None: return
         c = self.cues[i]
-        self.sub.configure(text=f"[{self.rows[i][2]}] " + re.sub(r"<[^>]+>", "", "\n".join(c["lines"])))
+        if self.shown != i:
+            self.commit()
+            self.shown = i
+            self.edit.delete("1.0", "end"); self.edit.insert("1.0", "\n".join(c["lines"]))
+            self.edit.edit_reset()
+            self.src.configure(text=" ".join(self.orig[i]["lines"]) if self.orig else "")
         self.start, self.dur = max(0, c["start"] - 0.3), c["end"] - c["start"] + 0.6
         subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-y", "-ss", str(self.start),
                         "-t", str(self.dur), "-i", self.media, "-vn", "-ac", "2", "-ar", "44100", self.wav],
@@ -143,6 +175,7 @@ class Review(ctk.CTkToplevel):
         self.job = self.after(30, self.tick)
 
     def close(self):
+        self.commit()
         self.stop(); self.cap.release()
         if os.path.exists(self.wav): os.remove(self.wav)
         self.destroy()
