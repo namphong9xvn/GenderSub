@@ -1,0 +1,36 @@
+CÀI ĐẶT (Windows 10/11 64-bit, làm 1 lần)
+1. Cài Python 3.11 từ python.org (giữ tùy chọn cài "py launcher").
+2. Giải nén, nhấp đúp build.bat, chờ tải thư viện và đóng gói (cần Internet).
+3. Chạy dist\GenderSub\GenderSub.exe
+
+SỬ DỤNG
+- Chọn video/âm thanh, file SRT, thư mục lưu, bấm BẮT ĐẦU.
+- Lần đầu tải mô hình AI vào thư mục models cạnh file exe. Sau đó chạy offline.
+- Kết quả: *_AB.srt (A = nam, B = nữ) và *_kiemtra.csv (mở bằng Excel, lọc cột "Can kiem tra").
+- Mang sang máy khác: chép nguyên thư mục dist\GenderSub (gồm cả models).
+
+LƯU Ý
+- SRT phải khớp thời gian với video.
+- Nhạc nền lớn, nói chồng, giọng trẻ em, giọng giả dễ bị sai.
+- Một câu có 2 người nói chỉ nhận 1 nhãn.
+
+XEM LẠI KẾT QUẢ
+- Bấm "Xem lại kết quả" (dùng được cả với kết quả đã phân tích trước đó).
+- Bấm một câu để xem video đúng đoạn đó. Space: phát lại. Phím A/B: gán nhãn, tự lưu và sang câu sau.
+- Câu tô vàng là câu nên kiểm tra. Có ô lọc riêng các câu này và ô "Phát liên tục".
+
+DỌN PHỤ ĐỀ OCR
+- Chọn file SRT, bấm "Dọn lỗi trùng" TRƯỚC khi phân tích. Tạo file *_sach.srt (file gốc giữ nguyên).
+- Xem *_sach_log.txt để biết những câu đã gộp hoặc xóa.
+
+SỬA LỖI CHỮ TRUNG
+1. Cài Ollama (ollama.com), mở cmd chạy: ollama pull qwen3.5:9b (máy yếu dùng qwen3.5:4b).
+2. Trong tool: chọn SRT, bấm "Sửa lỗi chữ Trung (AI)", rồi "Dọn lỗi trùng", rồi phân tích.
+- File _sua_log.txt ghi mọi thay đổi; dòng "đề xuất, chưa sửa" để bạn tự quyết.
+- Lỗi lặp lại nhiều lần: thêm vào thay_the.txt theo dạng sai=đúng.
+
+TẠO EXE TRÊN GITHUB (không cần cài Python)
+1. Tạo repository mới, tải lên mọi file (Add file > Upload files).
+2. Add file > Create new file, đặt tên .github/workflows/build.yml rồi dán nội dung build.yml (nếu thư mục .github chưa được tải lên).
+3. Tab Actions > Build EXE > Run workflow. Chờ chạy xong (dấu xanh).
+4. Mở lần chạy đó, tải GenderSub-windows ở mục Artifacts, giải nén, chạy GenderSub.exe.
