@@ -37,5 +37,12 @@ TẠO EXE TRÊN GITHUB (không cần cài Python)
 
 DỊCH VÀ LỒNG TIẾNG
 - Thứ tự: Sửa chữ Trung > Dọn câu trùng > Dịch sang Việt > Bắt đầu phân tích > Xem lại.
-- Mở LongTieng.exe (artifact GenderSub-LongTieng): chọn video gốc, nhạc nền, file *_AB.srt, chọn giọng.
-- Câu dài được đọc nhanh tối đa 1.3 lần; câu còn tràn ghi trong *_cau_dai.csv.
+- GenderSub xuất thêm *_nam.srt và *_nu.srt.
+- Mở LongTieng.exe: chọn sub nam, sub nữ, chọn giọng, bấm Tạo giọng.
+- Kết quả: *_giong_nam.wav và *_giong_nu.wav. Kéo cả hai vào mốc 0:00 trong CapCut là khớp.
+
+SỬA LỜI VÀ GÁN NHÃN TAY
+- Bấm "Xem và sửa" (không cần phân tích trước). Sửa lời trong ô dưới video, Ctrl+Enter để lưu.
+- Chọn nhiều câu (giữ Ctrl/Shift) rồi bấm A hoặc B. Phân tích AI sau đó vẫn giữ nhãn đã gán tay.
+- Lời sửa được ghi vào chính file SRT đang chọn (bản cũ giữ ở .bak).
+- Muốn dịch sát hơn: tạo boi_canh.txt cạnh GenderSub.exe, mô tả nhân vật và cách xưng hô.
